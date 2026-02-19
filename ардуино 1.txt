@@ -1,0 +1,67 @@
+#include <Adafruit_TCS34725.h>
+
+#define PIN_BACKLIGHT 6
+#define KANAT_PIN 2
+
+Adafruit_TCS34725 colorSensor = Adafruit_TCS34725(
+  TCS34725_INTEGRATIONTIME_50MS,
+  TCS34725_GAIN_4X
+);
+
+void setup() {
+  pinMode(KANAT_PIN, INPUT_PULLUP);
+  pinMode(PIN_BACKLIGHT, OUTPUT);
+  digitalWrite(PIN_BACKLIGHT, HIGH);
+
+  Serial.begin(9600);
+
+  if (colorSensor.begin()) {
+    Serial.println("Found sensor");
+  } else {
+    Serial.println("No TCS34725 found...");
+    while (1);
+  }
+}
+
+void loop() {
+
+  bool kanatPressed = (digitalRead(KANAT_PIN) == LOW);
+
+  if (!kanatPressed) {
+    Serial.println("Рабочий диаметр троса снижен!");
+  }
+
+  float r, g, b;
+  colorSensor.getRGB(&r, &g, &b);
+  int colorTemp = colorSensor.calculateColorTemperature(r, g, b);
+
+  // ===== НОРМА (СТАЛЬ) =====
+  if (colorTemp > 4900) {
+    Serial.println("--------------------");
+    delay(1000);
+    return;
+  }
+
+  // ===== СРЕДНЯЯ РЖАВЧИНА =====
+  if (colorTemp <= 4900 && colorTemp > 3800) {
+
+    Serial.print("Color Temp: ");
+    Serial.print(colorTemp);
+    Serial.println(" K");
+
+    Serial.println("Допустимая степень коррозии.");
+    Serial.println("--------------------");
+    delay(1000);
+    return;
+  }
+
+  // ===== СИЛЬНАЯ РЖАВЧИНА =====
+  Serial.print("Color Temp: ");
+  Serial.print(colorTemp);
+  Serial.println(" K");
+
+  Serial.println("КРИТИЧЕСКАЯ СТЕПЕНЬ КОРРОЗИИ!");
+  Serial.println("--------------------");
+
+  delay(1000);
+}

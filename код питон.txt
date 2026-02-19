@@ -1,0 +1,73 @@
+import serial
+import cv2
+import time
+import os
+from datetime import datetime
+
+# ================= НАСТРОЙКИ =================
+SERIAL_PORT = 'COM4'      # <-- УКАЖИ СВОЙ COM ПОРТ
+BAUD_RATE = 9600
+CAMERA_INDEX = 1          # 0 = встроенная, 1 = USB (если не работает — меняй)
+# =============================================
+
+# --- путь к рабочему столу ---
+desktop_path = os.path.join(os.path.expanduser("~"), "Desktop")
+
+# --- создаём папку для фото ---
+photo_folder = os.path.join(desktop_path, "Arduino_Photos")
+os.makedirs(photo_folder, exist_ok=True)
+
+print("Фото сохраняются в папку:")
+print(photo_folder)
+print("Ожидание сигналов от Arduino...")
+
+# --- открываем COM порт ---
+ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1)
+time.sleep(2)
+
+# --- открываем камеру ---
+camera = cv2.VideoCapture(CAMERA_INDEX, cv2.CAP_DSHOW)
+
+if not camera.isOpened():
+    print("ОШИБКА: Камера не найдена!")
+    exit()
+
+while True:
+    if ser.in_waiting:
+        line = ser.readline().decode('utf-8', errors='ignore').strip()
+
+        # --- игнорируем нормальные разделители ---
+        if line == "" or line == "--------------------":
+            continue
+
+        print("Получено:", line)
+
+        # --- условия для съёмки ---
+        if (
+            "Рабочий диаметр троса снижен" in line
+            or "Допустимая степень коррозии" in line
+            or "КРИТИЧЕСКАЯ СТЕПЕНЬ КОРРОЗИИ" in line
+        ):
+            print("⚠ СИГНАЛ! Делаем снимок...")
+
+            ret, frame = camera.read()
+
+            if ret:
+                # --- точное время ---
+                current_time = datetime.now()
+                timestamp = current_time.strftime("%Y-%m-%d_%H-%M-%S")
+
+                filename = f"{timestamp}.jpg"
+                full_path = os.path.join(photo_folder, filename)
+
+                cv2.imwrite(full_path, frame)
+                cv2.imshow("Фото с камеры", frame)
+
+                print(f"Фото сохранено: {filename}")
+
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+camera.release()
+cv2.destroyAllWindows()
+ser.close()
